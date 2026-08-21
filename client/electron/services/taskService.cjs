@@ -20,6 +20,9 @@ const {
 } = require('./feasibilityReportTasks.cjs');
 const { runFeasibilityOutlineTask } = require('./feasibilityOutlineTask.cjs');
 const { runFeasibilityOutlineAdjustmentTask } = require('./feasibilityOutlineAdjustmentTask.cjs');
+const { runPresaleAnalysisTask, runPresaleContentTask, runPresaleHumanWritingTask } = require('./presalePlanTasks.cjs');
+const { runPresalePlanOutlineTask } = require('./presalePlanOutlineTask.cjs');
+const { PRESALE_PLAN_OUTLINE_AGENT_TASK_KEY } = require('./presalePlanOutlineAgentConfig.cjs');
 const { normalizeLogs } = require('./taskLogStore.cjs');
 
 const taskDefinitions = {
@@ -167,6 +170,42 @@ const taskDefinitions = {
     stateKey: 'feasibilityReport',
     field: 'humanWritingTask',
   },
+  'presale-plan-analysis': {
+    label: '售前资料分析',
+    group: 'presale-plan',
+    groupLabel: '售前技术方案',
+    step: 3,
+    lockPolicy: 'group-exclusive',
+    stateKey: 'presalePlan',
+    field: 'analysisTask',
+  },
+  'presale-plan-outline': {
+    label: '售前目录生成',
+    group: 'presale-plan',
+    groupLabel: '售前技术方案',
+    step: 4,
+    lockPolicy: 'group-exclusive',
+    stateKey: 'presalePlan',
+    field: 'outlineTask',
+  },
+  'presale-plan-content': {
+    label: '售前正文生成',
+    group: 'presale-plan',
+    groupLabel: '售前技术方案',
+    step: 5,
+    lockPolicy: 'group-exclusive',
+    stateKey: 'presalePlan',
+    field: 'contentTask',
+  },
+  'presale-plan-human-writing': {
+    label: '售前自然化审校',
+    group: 'presale-plan',
+    groupLabel: '售前技术方案',
+    step: 5,
+    lockPolicy: 'group-exclusive',
+    stateKey: 'presalePlan',
+    field: 'humanWritingTask',
+  },
 };
 
 function now() {
@@ -311,7 +350,7 @@ function createTask(type, payload) {
   };
 }
 
-function createTaskService({ aiService, agentService, autoConfirmationService, technicalPlanStore, rejectionCheckStore, duplicateCheckStore, feasibilityReportStore, knowledgeBaseService, duplicateCheckService }) {
+function createTaskService({ aiService, agentService, autoConfirmationService, technicalPlanStore, rejectionCheckStore, duplicateCheckStore, feasibilityReportStore, knowledgeBaseService, duplicateCheckService, presalePlanStore }) {
   const subscribers = new Set();
   const callbackSubscribers = new Set();
   const activeTasks = new Map();
@@ -487,6 +526,29 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
     return { feasibilityReportPatch: patch };
   }
 
+  function buildPresalePlanSnapshot(task, state = {}) {
+    const patch = {};
+    const taskField = getTaskField(task.type);
+    if (taskField) {
+      patch[taskField] = state?.[taskField] || task;
+    }
+    copyPatchFields(patch, state, [
+      'step',
+      'projectInfo',
+      'sourceFiles',
+      'analysisMarkdown',
+      'outlineTemplate',
+      'targetWords',
+      'referenceDocumentIds',
+      'outlineData',
+      'analysisTask',
+      'outlineTask',
+      'contentTask',
+      'humanWritingTask',
+    ]);
+    return { presalePlanPatch: patch };
+  }
+
   function buildSnapshot(definition, state, task, eventPatch) {
     if (definition.stateKey === 'technicalPlan') {
       return buildTechnicalPlanSnapshot(task, state, eventPatch);
@@ -499,6 +561,9 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
     }
     if (definition.stateKey === 'feasibilityReport') {
       return buildFeasibilityReportSnapshot(task, state, eventPatch);
+    }
+    if (definition.stateKey === 'presalePlan') {
+      return buildPresalePlanSnapshot(task, state, eventPatch);
     }
     return {};
   }
@@ -516,6 +581,9 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
     }
     if (definition.stateKey === 'feasibilityReport') {
       return buildSnapshot(definition, feasibilityReportStore.loadFeasibilityReport(), task);
+    }
+    if (definition.stateKey === 'presalePlan') {
+      return buildSnapshot(definition, presalePlanStore.loadPresalePlan(), task);
     }
     return {};
   }
@@ -597,6 +665,15 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
           throw new Error('可研正文生成已暂停，请先继续当前正文生成或重置可研后再启动新的任务。');
         }
       }
+      if (definition.group === 'presale-plan' && presalePlanStore) {
+        const plan = presalePlanStore.loadPresalePlan() || {};
+        if (plan.contentTask?.status === 'paused') {
+          if (type === 'presale-plan-content' && (payload?.resume || payload?.onlyMissing)) {
+            return;
+          }
+          throw new Error('售前正文生成已暂停，请先继续当前正文生成或重置售前技术方案后再启动新的任务。');
+        }
+      }
       return;
     }
 
@@ -621,6 +698,10 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
       feasibilityReportStore.updateFeasibilityReportWithoutReload(partial);
       return;
     }
+    if (definition.stateKey === 'presalePlan') {
+      presalePlanStore.updatePresalePlanWithoutReload(partial);
+      return;
+    }
     technicalPlanStore.updateTechnicalPlanWithoutReload(partial);
   }
 
@@ -636,6 +717,9 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
     }
     if (definition.stateKey === 'feasibilityReport') {
       return feasibilityReportStore.loadFeasibilityReport();
+    }
+    if (definition.stateKey === 'presalePlan') {
+      return presalePlanStore.loadPresalePlan();
     }
     return technicalPlanStore.loadTechnicalPlan();
   }
@@ -868,7 +952,9 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
         ? rejectionCheckStore
         : definition.stateKey === 'feasibilityReport'
           ? feasibilityReportStore
-          : duplicateCheckStore;
+          : definition.stateKey === 'presalePlan'
+            ? presalePlanStore
+            : duplicateCheckStore;
     const runnerAiService = aiService?.withQueueScope ? aiService.withQueueScope(queueScopeId, taskControl.signal) : aiService;
     const runnerAgentService = agentService.bindTaskContext(
       () => createAgentUserTaskContext(type, definition, payload, currentTask),
@@ -928,6 +1014,20 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
       const definition = getTaskDefinition(type);
       const control = activeTaskControls.get(type);
       if (definition.group !== 'feasibility-report' || !isActiveTaskStatus(task.status) || !control?.cancel) continue;
+      if (typeFilter && !typeFilter.has(type)) continue;
+      controls.push(control);
+      control.cancel(reason);
+    }
+    await Promise.all(controls.map((control) => control.waitForSettlement()));
+  }
+
+  async function cancelPresalePlanTasks(reason, taskTypes) {
+    const typeFilter = Array.isArray(taskTypes) && taskTypes.length ? new Set(taskTypes) : null;
+    const controls = [];
+    for (const [type, task] of activeTasks.entries()) {
+      const definition = getTaskDefinition(type);
+      const control = activeTaskControls.get(type);
+      if (definition.group !== 'presale-plan' || !isActiveTaskStatus(task.status) || !control?.cancel) continue;
       if (typeFilter && !typeFilter.has(type)) continue;
       controls.push(control);
       control.cancel(reason);
@@ -1318,10 +1418,48 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
     if (recovered) emit(recovered, { feasibilityReportPatch: partial });
   }
 
+  function recoverInterruptedPresalePlanTasks(state) {
+    if (!presalePlanStore) return;
+    const markError = (task, message) => {
+      if (!isActiveTaskStatus(task?.status)) return undefined;
+      return {
+        ...task,
+        status: 'error',
+        progress: 100,
+        error: message,
+        logs: [...(Array.isArray(task.logs) ? task.logs : []), message],
+        updated_at: now(),
+      };
+    };
+    const interruptMessage = '上次任务因应用关闭而中断，请重新开始。';
+    const pausedMessage = '上次正文生成因应用关闭而暂停，可点击继续恢复。';
+    const partial = {};
+    const analysisTask = markError(state.analysisTask, interruptMessage);
+    const outlineTask = markError(state.outlineTask, interruptMessage);
+    const humanWritingTask = markError(state.humanWritingTask, interruptMessage);
+    if (analysisTask) partial.analysisTask = analysisTask;
+    if (outlineTask) partial.outlineTask = outlineTask;
+    if (humanWritingTask) partial.humanWritingTask = humanWritingTask;
+    if (isActiveTaskStatus(state.contentTask?.status)) {
+      partial.contentTask = {
+        ...state.contentTask,
+        status: 'paused',
+        pause_requested: (false),
+        logs: [...(Array.isArray(state.contentTask.logs) ? state.contentTask.logs : []), pausedMessage],
+        updated_at: now(),
+      };
+    }
+    if (!Object.keys(partial).length) return;
+    presalePlanStore.updatePresalePlanWithoutReload(partial);
+    const recovered = partial.contentTask || analysisTask || outlineTask || humanWritingTask;
+    if (recovered) emit(recovered, { presalePlanPatch: partial });
+  }
+
   const technicalPlanRecoveryState = technicalPlanStore.loadTechnicalPlan() || {};
   const rejectionCheckRecoveryState = rejectionCheckStore.loadRejectionCheck() || {};
   const duplicateCheckRecoveryState = duplicateCheckStore.loadDuplicateCheck() || {};
   const feasibilityReportRecoveryState = feasibilityReportStore?.loadFeasibilityReport?.() || {};
+  const presalePlanRecoveryState = presalePlanStore?.loadPresalePlan?.() || {};
   recoverInterruptedBidSectionExtractionTask(technicalPlanRecoveryState);
   recoverInterruptedBidAnalysisTask(technicalPlanRecoveryState);
   recoverInterruptedOutlineGenerationTask(technicalPlanRecoveryState);
@@ -1332,6 +1470,7 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
   recoverInterruptedRejectionCheckTasks(rejectionCheckRecoveryState);
   recoverInterruptedDuplicateCheckTask(duplicateCheckRecoveryState);
   recoverInterruptedFeasibilityTasks(feasibilityReportRecoveryState);
+  recoverInterruptedPresalePlanTasks(presalePlanRecoveryState);
 
   return {
     subscribe,
@@ -1452,6 +1591,24 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
 
       throw new Error('当前没有正在生成的可研正文任务。');
     },
+    pausePresalePlanContent() {
+      const task = activeTasks.get('presale-plan-content');
+      const control = activeTaskControls.get('presale-plan-content');
+      if (task && isActiveTaskStatus(task.status) && control?.requestPause) {
+        if (control.queueScopeId && aiService?.pauseQueueScope) {
+          aiService.pauseQueueScope(control.queueScopeId);
+        }
+        return control.requestPause();
+      }
+
+      const plan = presalePlanStore?.loadPresalePlan?.() || {};
+      const contentTask = plan.contentTask;
+      if (contentTask?.status === 'paused' || contentTask?.status === 'pausing') {
+        return contentTask;
+      }
+
+      throw new Error('当前没有正在生成的售前正文任务。');
+    },
     startRejectionItemsExtraction(payload) {
       return startManagedTask('rejection-items-extraction', payload, runRejectionItemsExtractionTask, payload?.workspaceState || {});
     },
@@ -1516,6 +1673,44 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
     },
     startFeasibilityHumanWriting(payload) {
       return startManagedTask('feasibility-human-writing', payload, runFeasibilityHumanWritingTask);
+    },
+    startPresalePlanAnalysis(payload) {
+      return startManagedTask('presale-plan-analysis', payload, runPresaleAnalysisTask, {
+        outlineData: null,
+        outlineTask: null,
+        contentTask:  null,
+        humanWritingTask: null,
+      });
+    },
+    startPresalePlanOutline(payload) {
+      return startManagedTask('presale-plan-outline', payload, runPresalePlanOutlineTask, {
+        outlineTemplate: payload?.outlineTemplate,
+        targetWords: payload?.targetWords,
+        referenceDocumentIds: payload?.referenceDocumentIds,
+        outlineData: null,
+        contentTask: null,
+        humanWritingTask: null,
+      }, {
+        beforeStart: () => agentService.deletePersistentTask(PRESALE_PLAN_OUTLINE_AGENT_TASK_KEY),
+      });
+    },
+    startPresalePlanContent(payload) {
+      const incremental = Boolean(payload?.onlyMissing || payload?.resume);
+      if (incremental) {
+        return startManagedTask('presale-plan-content', payload, runPresaleContentTask, {});
+      }
+      const plan = presalePlanStore?.loadPresalePlan?.() || {};
+      const initialPartial = { humanWritingTask: null };
+      if (plan.outlineData?.outline?.length) {
+        initialPartial.outlineData = {
+          ...plan.outlineData,
+          outline: clearContent(plan.outlineData.outline),
+        };
+      }
+      return startManagedTask('presale-plan-content', payload, runPresaleContentTask, initialPartial);
+    },
+    startPresalePlanHumanWriting(payload) {
+      return startManagedTask('presale-plan-human-writing', payload, runPresaleHumanWritingTask);
     },
     confirmOutlineSelection(payload) {
       const control = activeTaskControls.get('outline-generation');
@@ -1602,6 +1797,32 @@ function createTaskService({ aiService, agentService, autoConfirmationService, t
     async saveFeasibilityKeyParameters(markdown) {
       await cancelFeasibilityReportTasks('关键参数已更新，后台任务已取消');
       return feasibilityReportStore.saveKeyParameters(markdown);
+    },
+    async resetPresalePlan() {
+      await cancelPresalePlanTasks('售前技术方案已重置，后台任务已取消');
+      return presalePlanStore.clearPresalePlan();
+    },
+    importPresaleSourceDocuments(filePaths) {
+      return presalePlanStore.importSourceDocuments(filePaths, {
+        beforeCommit: () => cancelPresalePlanTasks('售前资料已更新，后台任务已取消'),
+      });
+    },
+    removePresaleSourceDocument(sourceId) {
+      return presalePlanStore.removeSourceDocument(sourceId, {
+        beforeCommit: () => cancelPresalePlanTasks('售前资料已更新，后台任务已取消'),
+      });
+    },
+    async savePresaleProjectInfo(projectInfo) {
+      await cancelPresalePlanTasks('项目信息已更新，后台任务已取消');
+      return presalePlanStore.saveProjectInfo(projectInfo, { clearDownstream: true });
+    },
+    async savePresaleAnalysis(markdown) {
+      await cancelPresalePlanTasks('资料分析已更新，后台任务已取消');
+      return presalePlanStore.saveAnalysis(markdown);
+    },
+    async savePresaleOutline(payload) {
+      await cancelPresalePlanTasks('报告目录已更新，后台任务已取消');
+      return presalePlanStore.saveOutline(payload);
     },
     getActiveTasks() {
       return Array.from(activeTasks.values());

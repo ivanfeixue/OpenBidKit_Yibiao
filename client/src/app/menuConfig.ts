@@ -32,6 +32,13 @@ export const appMenuItems: AppMenuItem[] = [
         badge: 'Beta',
       },
       {
+        id: 'presale-plan',
+        label: '售前技术方案',
+        description: '无需招标文件，面向售前交流的解决方案编制',
+        icon: 'document',
+        badge: 'Beta',
+      },
+      {
         id: 'business-bid',
         label: '商务标',
         description: '整理商务响应、报价口径和合同偏离材料。',

@@ -190,6 +190,20 @@ const bridge = {
     saveChapterContent: (payload) => ipcRenderer.invoke('feasibility-report:save-chapter-content', payload),
     clear: () => ipcRenderer.invoke('feasibility-report:clear'),
   },
+  presalePlan: {
+    loadState: () => ipcRenderer.invoke('presale-plan:load-state'),
+    importSourceDocuments: (filePaths) => ipcRenderer.invoke('presale-plan:import-source-documents', filePaths),
+    removeSourceDocument: (sourceId) => ipcRenderer.invoke('presale-plan:remove-source-document', sourceId),
+    readSourceMarkdown: (sourceId) => ipcRenderer.invoke('presale-plan:read-source-markdown', sourceId),
+    readCombinedSourceMarkdown: () => ipcRenderer.invoke('presale-plan:read-combined-source-markdown'),
+    updateStep: (step) => ipcRenderer.invoke('presale-plan:update-step', step),
+    saveProjectInfo: (projectInfo) => ipcRenderer.invoke('presale-plan:save-project-info', projectInfo),
+    saveAnalysis: (markdown) => ipcRenderer.invoke('presale-plan:save-analysis', markdown),
+    saveOutlineConfig: (payload) => ipcRenderer.invoke('presale-plan:save-outline-config', payload),
+    saveOutline: (payload) => ipcRenderer.invoke('presale-plan:save-outline', payload),
+    saveChapterContent: (payload) => ipcRenderer.invoke('presale-plan:save-chapter-content', payload),
+    clear: () => ipcRenderer.invoke('presale-plan:clear'),
+  },
   duplicateCheck: {
     loadState: () => ipcRenderer.invoke('duplicate-check:load-state'),
     saveFiles: (payload) => ipcRenderer.invoke('duplicate-check:save-files', payload),
@@ -230,6 +244,11 @@ const bridge = {
     startFeasibilityContent: (payload) => ipcRenderer.invoke('tasks:start-feasibility-content', payload),
     pauseFeasibilityContent: () => ipcRenderer.invoke('tasks:pause-feasibility-content'),
     startFeasibilityHumanWriting: (payload) => ipcRenderer.invoke('tasks:start-feasibility-human-writing', payload),
+    startPresalePlanAnalysis: (payload) => ipcRenderer.invoke('tasks:start-presale-plan-analysis', payload),
+    startPresalePlanOutline: (payload) => ipcRenderer.invoke('tasks:start-presale-plan-outline', payload),
+    startPresalePlanContent: (payload) => ipcRenderer.invoke('tasks:start-presale-plan-content', payload),
+    pausePresalePlanContent: () => ipcRenderer.invoke('tasks:pause-presale-plan-content'),
+    startPresalePlanHumanWriting: (payload) => ipcRenderer.invoke('tasks:start-presale-plan-human-writing', payload),
     getActiveTasks: () => ipcRenderer.invoke('tasks:get-active'),
     onTaskEvent: (callback) => {
       ipcRenderer.send('tasks:subscribe');

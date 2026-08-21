@@ -3,7 +3,7 @@ const path = require('node:path');
 const Database = require('better-sqlite3');
 const { getWorkspaceDatabasePath } = require('../utils/paths.cjs');
 
-const schemaVersion = 23;
+const schemaVersion = 24;
 
 function createInitialSchema(db) {
   db.exec(`
@@ -1035,6 +1035,57 @@ function createFeasibilityReportSchema(db) {
   `);
 }
 
+function createPresalePlanSchema(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS presale_plan_meta (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      step TEXT NOT NULL DEFAULT 'requirements',
+      project_info_json TEXT,
+      source_files_json TEXT,
+      analysis_markdown TEXT,
+      outline_template TEXT NOT NULL DEFAULT 'general',
+      target_words INTEGER NOT NULL DEFAULT 30000,
+      reference_document_ids_json TEXT,
+      outline_project_name TEXT,
+      outline_project_overview TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS presale_plan_tasks (
+      type TEXT PRIMARY KEY,
+      task_id TEXT NOT NULL,
+      status TEXT NOT NULL,
+      progress INTEGER NOT NULL DEFAULT 0,
+      stats_json TEXT,
+      error TEXT,
+      pause_requested INTEGER NOT NULL DEFAULT 0,
+      started_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS presale_plan_outline_nodes (
+      node_id TEXT PRIMARY KEY,
+      parent_node_id TEXT,
+      sort_order INTEGER NOT NULL,
+      level INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      knowledge_item_ids_json TEXT,
+      content TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (parent_node_id) REFERENCES presale_plan_outline_nodes(node_id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_presale_plan_outline_parent_order
+      ON presale_plan_outline_nodes(parent_node_id, sort_order);
+
+    CREATE INDEX IF NOT EXISTS idx_presale_plan_outline_level
+      ON presale_plan_outline_nodes(level);
+  `);
+}
+
 const schemaHealthTableGroups = [
   {
     version: 1,
@@ -1118,6 +1169,11 @@ const schemaHealthTableGroups = [
     version: 23,
     tables: ['feasibility_report_meta', 'feasibility_report_tasks', 'feasibility_report_outline_nodes'],
     repair: createFeasibilityReportSchema,
+  },
+  {
+    version: 24,
+    tables: ['presale_plan_meta', 'presale_plan_tasks', 'presale_plan_outline_nodes'],
+    repair: createPresalePlanSchema,
   },
 ];
 
@@ -1459,6 +1515,11 @@ const migrations = [
     version: 23,
     description: '新增可行性研究报告工作区表结构',
     up: createFeasibilityReportSchema,
+  },
+  {
+    version: 24,
+    description: '新增售前技术方案工作区表结构',
+    up: createPresalePlanSchema,
   },
 ];
 

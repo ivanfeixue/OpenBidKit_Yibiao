@@ -27,6 +27,17 @@ function isExternalHttpUrl(value: string) {
   return /^https?:\/\//i.test(value);
 }
 
+function normalizeImageSrc(value: string) {
+  const raw = String(value || '').trim();
+  if (!/^yibiao-asset:\/\//i.test(raw)) return raw;
+  try {
+    const url = new URL(raw);
+    return `/yibiao-asset/${encodeURIComponent(url.hostname)}${url.pathname}`;
+  } catch {
+    return raw;
+  }
+}
+
 function openExternal(url: string) {
   if (window.yibiao?.openExternal) {
     void window.yibiao.openExternal(url);
@@ -162,7 +173,7 @@ function MarkdownRenderer({
       }
 
       if (tag === 'img') {
-        const src = element.getAttribute('src') || '';
+        const src = normalizeImageSrc(element.getAttribute('src') || '');
         const alt = element.getAttribute('alt') || '正文图片';
         const previewEnabled = imageMode === 'preview' && Boolean(src) && Boolean(onPreviewImage);
         const handlePreview = () => {

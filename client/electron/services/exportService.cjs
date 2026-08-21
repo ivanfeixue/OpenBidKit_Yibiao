@@ -1991,6 +1991,103 @@ function buildFeasibilityAppendixParagraphs(feasibility) {
   ];
 }
 
+const PRESALE_ACCENT = '2E5A88';
+
+function readPresaleExportContext(payload) {
+  const options = payload?.presale_options;
+  if (!options || typeof options !== 'object') return null;
+  const projectInfo = options.project_info && typeof options.project_info === 'object' ? options.project_info : {};
+  return {
+    options,
+    projectInfo,
+    includeCover: options.includeCover !== false,
+    includeNotes: options.includePreparationNotes !== false,
+    includeAppendix: options.includeAppendixTables !== false,
+  };
+}
+
+function buildPresaleCoverParagraphs(payload, presale) {
+  const { options, projectInfo } = presale;
+  const projectName = String(payload.project_name || projectInfo.projectName || '售前技术方案').trim();
+  const clientName = String(projectInfo.clientName || '').trim();
+  const preparationUnit = String(options.preparationUnit || '售前解决方案中心').trim();
+  const documentCode = String(options.documentCode || '').trim();
+  return [
+    paragraph(
+      [textRun(String(options.securityLevel || '').trim() || '内部资料 / 普通', { bold: true, size: 20, color: '666666' })],
+      { alignment: AlignmentType.RIGHT, after: 600 },
+    ),
+    paragraph(
+      [textRun(projectName, { bold: true, size: 40, color: PRESALE_ACCENT })],
+      { alignment: AlignmentType.CENTER, after: 300 },
+    ),
+    paragraph(
+      [textRun('售前技术方案', { bold: true, size: 32, color: '333333' })],
+      { alignment: AlignmentType.CENTER, after: 600 },
+    ),
+    paragraph(
+      [textRun(`（所属行业：${String(projectInfo.industry || '').trim() || '通用'}）`, { italics: true, size: 22, color: '666666' })],
+      { alignment: AlignmentType.CENTER, after: 2000 },
+    ),
+    paragraph(
+      [textRun(`客户单位：${clientName}`, { size: 24, bold: true })],
+      { alignment: AlignmentType.CENTER, after: 180 },
+    ),
+    paragraph(
+      [textRun(`编制单位：${preparationUnit}`, { size: 24 })],
+      { alignment: AlignmentType.CENTER, after: 180 },
+    ),
+    paragraph(
+      [textRun(`文档识别编号：${documentCode}`, { size: 22, color: '666666' })],
+      { alignment: AlignmentType.CENTER, after: 180 },
+    ),
+    paragraph(
+      [textRun(`编制出版日期：${formatFeasibilityYearMonth()}`, { size: 22, color: '666666' })],
+      { alignment: AlignmentType.CENTER, after: 400 },
+    ),
+    pageBreakParagraph(),
+  ];
+}
+
+function buildPresaleAppendixParagraphs(presale) {
+  const { projectInfo } = presale;
+  const table = buildFeasibilityNativeTable(
+    ['项目要素', '内容', '说明'],
+    [
+      ['项目名称', displayFeasibilityAppendixValue(projectInfo.projectName), '立项全称'],
+      ['客户名称', displayFeasibilityAppendixValue(projectInfo.clientName), '目标客户'],
+      ['所属行业', displayFeasibilityAppendixValue(projectInfo.industry), '业务领域'],
+      ['项目背景', displayFeasibilityAppendixValue(projectInfo.projectBackground), '需求背景'],
+      ['预算/工期', displayFeasibilityAppendixValue(projectInfo.budget), '预算或交付周期'],
+      ['客户核心需求', displayFeasibilityAppendixValue(projectInfo.customerNeeds), '关键诉求'],
+    ],
+  );
+  return [
+    pageBreakParagraph(),
+    paragraph([textRun('售前方案基本信息', { bold: true, size: 30, color: PRESALE_ACCENT })], { after: 300 }),
+    paragraph([textRun('附表 1：项目基本情况汇总表', { bold: true, size: 24, color: '333333' })], { after: 150 }),
+    table,
+    paragraph([textRun('', { size: 18 })], { after: 300 }),
+  ];
+}
+
+function buildPresaleNotesParagraphs(payload, presale) {
+  const { projectInfo } = presale;
+  const projectName = String(payload.project_name || projectInfo.projectName || '').trim();
+  return [
+    paragraph([textRun('编制说明', { bold: true, size: 28, color: PRESALE_ACCENT })], { after: 200 }),
+    paragraph(
+      [textRun(`1. 本售前技术方案系围绕“${projectName || '本项目'}”客户诉求与项目背景，结合我方能力与既往案例编制的初步解决方案，供售前交流与立项参考。`, { size: 22 })],
+      { after: 150 },
+    ),
+    paragraph(
+      [textRun('2. 本方案中的技术架构、实施路径与报价区间均为初步建议，最终以正式投标文件及合同约定为准。', { size: 22 })],
+      { after: 300 },
+    ),
+    pageBreakParagraph(),
+  ];
+}
+
 function buildOutlineHeadingParagraph(item, context, level, options = {}) {
   const style = getHeadingStyle(context.exportFormat, level);
   const nativeHeadingNumbering = usesNativeHeadingNumbering(style) && !options.manualNumbering && !options.omitNumbering;
@@ -2254,6 +2351,7 @@ async function buildDocxResult(payload, options = {}) {
     developerLogger: options.developerLogger,
     exportFormat,
     feasibility: readFeasibilityExportContext(payload),
+    presale: readPresaleExportContext(payload),
   };
   writeExportLog(context, 'export.docx.build.started', {
     stats,
@@ -2287,15 +2385,20 @@ async function buildDocxResult(payload, options = {}) {
 
   const children = [];
   const feasibility = context.feasibility;
-  if (feasibility?.includeCover) {
+  const presale = context.presale;
+  if (presale?.includeCover) {
+    children.push(...buildPresaleCoverParagraphs(payload, presale));
+  } else if (feasibility?.includeCover) {
     children.push(...buildFeasibilityCoverParagraphs(payload, feasibility));
   } else {
     children.push(
       paragraph([textRun('内容由 AI 生成', { italics: true, size: 18 })], { alignment: AlignmentType.CENTER, after: 120 }),
-      paragraph([textRun(payload.project_name || (feasibility ? '可行性研究报告' : '投标技术文件'), { bold: true, size: 34 })], { alignment: AlignmentType.CENTER, after: 300 }),
+      paragraph([textRun(payload.project_name || (presale ? '售前技术方案' : (feasibility ? '可行性研究报告' : '投标技术文件')), { bold: true, size: 34 })], { alignment: AlignmentType.CENTER, after: 300 }),
     );
   }
-  if (feasibility?.includeNotes) {
+  if (presale?.includeNotes) {
+    children.push(...buildPresaleNotesParagraphs(payload, presale));
+  } else if (feasibility?.includeNotes) {
     children.push(...buildFeasibilityNotesParagraphs(payload, feasibility));
   }
 
@@ -2303,7 +2406,9 @@ async function buildDocxResult(payload, options = {}) {
     ? `准备导出正文，并转换 ${stats.mermaidCount} 张 Mermaid 图。`
     : '准备导出正文。');
   await addOutlineItems(children, payload.outline || [], context);
-  if (feasibility?.includeAppendix) {
+  if (presale?.includeAppendix) {
+    children.push(...buildPresaleAppendixParagraphs(presale));
+  } else if (feasibility?.includeAppendix) {
     children.push(...buildFeasibilityAppendixParagraphs(feasibility));
   }
   reportProgress(context, 90, '正在生成 Word 文件。');

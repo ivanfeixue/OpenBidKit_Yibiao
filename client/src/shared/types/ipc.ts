@@ -5,6 +5,7 @@ import type { KnowledgeAnalysisSnapshot, KnowledgeBaseEvent, KnowledgeBaseIndex,
 import type { RejectionCheckWorkspacePatch, RejectionCheckWorkspaceState, RejectionDocumentRole } from '../../features/rejection-check/types';
 import type { BidAnalysisMode, BidAnalysisTaskState, BidSectionMode, ContentGenerationOptions, ContentGenerationPlanState, ContentGenerationProgressDetail, ContentGenerationRuntimeState, ContentGenerationSectionState, DetectedBidSection, GlobalFactGroupState, GlobalFactsMode, SaveOutlineRequest, SaveOutlineSelectionRequest, TechnicalPlanState, TechnicalPlanStep, TechnicalPlanWorkflowKind } from '../../features/technical-plan/types';
 import type { FeasibilityProjectInfo, FeasibilityReportState, FeasibilityReportStep, FeasibilitySaveOutlineRequest, FeasibilitySourceFile } from '../../features/feasibility-report/types';
+import type { PresalePlanState, PresalePlanStep, PresaleSaveOutlineRequest, PresaleSourceFile, PresaleProjectInfo, PresaleOutlineTemplate } from '../../features/presale-plan/types';
 import type { ExportFormatConfig, ExportTemplateRecord } from './exportFormat';
 import type { OutlineData, OutlineExpansionMode, OutlineMode, OutlineWordControlOptions } from './outline';
 
@@ -35,6 +36,7 @@ export interface TaskEvent<TState = unknown, TRejectionCheckState = unknown, TDu
   duplicateCheck?: TDuplicateCheckState;
   duplicateCheckPatch?: DuplicateCheckWorkspacePatch;
   feasibilityReportPatch?: Partial<FeasibilityReportState>;
+  presalePlanPatch?: Partial<PresalePlanState>;
 }
 
 export interface WordExportProgressEvent {
@@ -630,6 +632,20 @@ export interface YibiaoBridge {
     saveChapterContent: (payload: { nodeId: string; content: string }) => Promise<Partial<FeasibilityReportState>>;
     clear: () => Promise<{ success: boolean; message?: string }>;
   };
+  presalePlan: {
+    loadState: () => Promise<PresalePlanState>;
+    importSourceDocuments: (filePaths?: string[]) => Promise<{ success: boolean; message?: string; sourceFiles?: PresaleSourceFile[] }>;
+    removeSourceDocument: (sourceId: string) => Promise<{ success: boolean; message?: string; sourceFiles?: PresaleSourceFile[] }>;
+    readSourceMarkdown: (sourceId: string) => Promise<string>;
+    readCombinedSourceMarkdown: () => Promise<string>;
+    updateStep: (step: PresalePlanStep) => Promise<void>;
+    saveProjectInfo: (projectInfo: PresaleProjectInfo) => Promise<PresalePlanState>;
+    saveAnalysis: (markdown: string) => Promise<PresalePlanState>;
+    saveOutlineConfig: (payload: { outlineTemplate?: PresaleOutlineTemplate; targetWords?: number; referenceDocumentIds?: string[] }) => Promise<PresalePlanState>;
+    saveOutline: (payload: PresaleSaveOutlineRequest) => Promise<Partial<PresalePlanState>>;
+    saveChapterContent: (payload: { nodeId: string; content: string }) => Promise<Partial<PresalePlanState>>;
+    clear: () => Promise<{ success: boolean; message?: string }>;
+  };
   duplicateCheck: {
     loadState: () => Promise<DuplicateCheckWorkspaceState>;
     saveFiles: (payload: Pick<DuplicateCheckWorkspaceState, 'tenderFile' | 'tenderFiles' | 'bidFiles'> & Partial<Pick<DuplicateCheckWorkspaceState, 'step' | 'activeAnalysisTab'>>) => Promise<void>;
@@ -670,6 +686,11 @@ export interface YibiaoBridge {
     startFeasibilityContent: (payload?: unknown) => Promise<unknown>;
     pauseFeasibilityContent: () => Promise<unknown>;
     startFeasibilityHumanWriting: (payload?: unknown) => Promise<unknown>;
+    startPresalePlanAnalysis: (payload?: unknown) => Promise<unknown>;
+    startPresalePlanOutline: (payload?: unknown) => Promise<unknown>;
+    startPresalePlanContent: (payload?: unknown) => Promise<unknown>;
+    pausePresalePlanContent: () => Promise<unknown>;
+    startPresalePlanHumanWriting: (payload?: unknown) => Promise<unknown>;
     getActiveTasks: () => Promise<TaskEventTask[]>;
     onTaskEvent: <TState = unknown, TRejectionCheckState = unknown, TDuplicateCheckState = unknown>(callback: (event: TaskEvent<TState, TRejectionCheckState, TDuplicateCheckState>) => void) => () => void;
   };

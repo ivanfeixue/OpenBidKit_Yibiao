@@ -69,6 +69,26 @@ function registerTaskIpc({ taskService }) {
     taskService.subscribe(event.sender);
     return taskService.startFeasibilityHumanWriting(payload);
   });
+  ipcMain.handle('tasks:start-presale-plan-analysis', (event, payload) => {
+    taskService.subscribe(event.sender);
+    return taskService.startPresalePlanAnalysis(payload);
+  });
+  ipcMain.handle('tasks:start-presale-plan-outline', (event, payload) => {
+    taskService.subscribe(event.sender);
+    return taskService.startPresalePlanOutline(payload);
+  });
+  ipcMain.handle('tasks:start-presale-plan-content', (event, payload) => {
+    taskService.subscribe(event.sender);
+    return taskService.startPresalePlanContent(payload);
+  });
+  ipcMain.handle('tasks:pause-presale-plan-content', (event) => {
+    taskService.subscribe(event.sender);
+    return taskService.pausePresalePlanContent();
+  });
+  ipcMain.handle('tasks:start-presale-plan-human-writing', (event, payload) => {
+    taskService.subscribe(event.sender);
+    return taskService.startPresalePlanHumanWriting(payload);
+  });
   ipcMain.handle('tasks:get-active', (event) => {
     taskService.subscribe(event.sender);
     return taskService.getActiveTasks();

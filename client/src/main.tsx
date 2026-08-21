@@ -5,6 +5,7 @@ import AppProviders from './app/providers/AppProviders';
 import WorkspaceDatabaseGate from './app/WorkspaceDatabaseGate';
 import DeveloperTokenStatsWindow from './features/developer/pages/DeveloperTokenStatsWindow';
 import PiAgentMonitorWindow from './features/developer/pages/PiAgentMonitorWindow';
+import './webBridge';
 import './styles.css';
 
 const windowMode = new URLSearchParams(window.location.search).get('window');

@@ -3,6 +3,7 @@ export type SectionId =
   | 'technical-plan'
   | 'existing-plan-expansion'
   | 'feasibility-report'
+  | 'presale-plan'
   | 'business-bid'
   | 'knowledge-base'
   | 'document-knowledge-base'
