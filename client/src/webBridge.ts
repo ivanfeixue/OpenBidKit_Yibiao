@@ -210,6 +210,7 @@ if (!window.yibiao) {
       saveContentGenerationOptions: (options) => invoke('technical-plan:save-content-generation-options', options),
       saveChapterContent: (payload) => invoke('technical-plan:save-chapter-content', payload),
       clear: () => invoke('technical-plan:clear'),
+      openBidTemplate: () => invoke('technical-plan:open-bid-template'),
     },
     feasibilityReport: {
       loadState: () => invoke('feasibility-report:load-state'),
